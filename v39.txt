@@ -80,6 +80,8 @@ html.emb .vcBar{bottom:auto;top:var(--nb,100vh);transform:translateY(calc(-100% 
 #vcCheckout .item{background:#151515!important;border-color:#2b2b2b!important}
 .vcDados label{display:block;margin-top:10px}
 
+html.emb .mainNav{bottom:auto!important;height:auto!important}
+
 </style>
 <script>
 /* ===== Visual Dourado + venda com fotos (v39) ===== */
@@ -146,7 +148,7 @@ function montarInicio(){
  var t=document.createElement('div');t.className='secTitle';t.textContent='Resumo do mês';
  s.insertBefore(t,s.firstChild);s.insertBefore(q,t);s.insertBefore(h,q);
 }
-function atualizarInicio(){var d=(typeof DB!=='undefined'&&DB&&DB.dashboard)||{};var f=function(i,v){var e=document.getElementById(i);if(e)e.textContent=money(v)};f('hxCx',d.saldoCaixinha);f('hxV',d.vendasMes);f('hxL',d.lucroMes);}
+function atualizarInicio(){var f=function(i,o){var e=document.getElementById(i),x=document.getElementById(o);if(e&&x&&e.textContent!==x.textContent)e.textContent=x.textContent};f('hxCx','dcx');f('hxV','dv');f('hxL','dl');}
 
 /* --- venda com fotos --- */
 var VC_CAT='',VC_BUSCA='';window.VENDA_TABELA='Varejo';
@@ -221,7 +223,8 @@ function renderCatalogo(){
 }
 /* --- liga tudo --- */
 function iniciar(){
- aplicarLogo();montarInicio();montarVenda();atualizarInicio();renderCatalogo();
+ aplicarLogo();montarInicio();
+ ['dcx','dv','dl'].forEach(function(id){var e=document.getElementById(id);if(e&&window.MutationObserver)new MutationObserver(atualizarInicio).observe(e,{childList:true,characterData:true,subtree:true})});setInterval(atualizarInicio,2000);montarVenda();atualizarInicio();renderCatalogo();
  var oR=window.renderCarrinhoVenda;window.renderCarrinhoVenda=function(){oR.apply(this,arguments);renderCatalogo()};
  var oD=window.dashboard;window.dashboard=function(){oD.apply(this,arguments);atualizarInicio()};
  var oG=window.go;window.go=function(){oG.apply(this,arguments);renderCatalogo()};
