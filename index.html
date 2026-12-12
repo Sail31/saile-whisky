@@ -26,10 +26,9 @@
 
   /* Celular: o site fica do tamanho do conteúdo e quem rola é esta página.
      Assim a barra do endereço encolhe e a barra de baixo some ao rolar. */
-  html.rolavel body {
-    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
-             env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
-  }
+  /* Sem faixa preta em cima e embaixo: o site vai até a borda (igual ao bolão). */
+  html.rolavel body { padding: 0; }
+  #seguro { position: fixed; top: 0; left: 0; width: 0; height: env(safe-area-inset-top, 0px); visibility: hidden; pointer-events: none; }
   html.rolavel #whisky { display: block; position: static; width: 100%; }
 
   #whisky { border: 0; background: #070707; }
@@ -38,6 +37,7 @@
 <body>
 <!-- O site fica no Apps Script (projeto WHISKY). Esta página só mostra o site em tela cheia. -->
 <!-- Toda nova versão implantada no Apps Script aparece aqui sozinha. -->
+<div id="seguro"></div>
 <iframe id="whisky"
         src="https://script.google.com/macros/s/AKfycbw1OMr6eHPdum-jscw90WslYD2Uu7mCbE_-nERWzVDxKwr84hKRJ55NlzSrtAXweck4/exec"
         title="Saile Whisky's" allow="clipboard-write; fullscreen"></iframe>
@@ -46,11 +46,16 @@
   var frame = document.getElementById('whisky');
   var celular = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   var fonte = null;
+  var seguro = document.getElementById('seguro');
+  if (celular) {                               // celular: já começa no modo que rola, sem tela fixa
+    document.documentElement.classList.add('rolavel');
+    frame.style.height = window.innerHeight + 'px';
+  }
 
   function enviarViewport() {
     if (!fonte) return;
     var r = frame.getBoundingClientRect();
-    try { fonte.postMessage({ tipo: 'whisky-viewport', topo: -r.top, altura: window.innerHeight }, '*'); } catch (e) {}
+    try { fonte.postMessage({ tipo: 'whisky-viewport', topo: -r.top, altura: window.innerHeight, seguro: seguro.offsetHeight || 0 }, '*'); } catch (e) {}
   }
 
   window.addEventListener('message', function (e) {
