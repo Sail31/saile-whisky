@@ -318,8 +318,12 @@ function clienteDaVenda(id){if(!id||!/^VEN_/.test(id))return null;var v=(DB.vend
  if(v)return v.Cliente||'Avulso';
  if(!CX_BUSCANDO&&!(DB.vendas||[]).length){CX_BUSCANDO=true;try{google.script.run.withSuccessHandler(function(l){DB.vendas=l||[];try{VENDAS_CARREGADAS=true}catch(e){}if(window.caixinha)window.caixinha()}).withFailureHandler(function(){}).getVendasHistorico()}catch(e){}}
  return null}
+var CX_ITENS=false;
+function resumoItens(id){var it=(DB.vendaItens||[]).filter(function(i){return String(i['Venda ID'])===String(id)});
+ if(!it.length){if(!CX_ITENS&&!(DB.vendaItens||[]).length){CX_ITENS=true;try{google.script.run.withSuccessHandler(function(l){DB.vendaItens=l||[];try{VENDAS_ITENS_CARREGADOS=true}catch(e){}if(window.caixinha)window.caixinha()}).withFailureHandler(function(){}).getVendaItensHistorico()}catch(e){}}return ''}
+ return it.map(function(i){return Number(i.Quantidade||0)+'× '+i.Item}).join(', ')}
 function cardCx(x){var ent=x.Tipo==='Entrada',dh=dataHora(x.Data),cat=String(x.Categoria||''),desc=String(x.Descricao||cat),tit=nomeCurto(desc,cat),sub='';
- if(cat.toLowerCase()==='venda'){var cli=clienteDaVenda(x['Venda ID']);if(cli){sub=tit;tit=cli}}
+ if(cat.toLowerCase()==='venda'){var cli=clienteDaVenda(x['Venda ID']);if(cli){sub=resumoItens(x['Venda ID'])||tit;tit=cli}}
  return '<div class="item rc rcCx"><div class="row"><div class="cxTit"><span>'+esc(tit)+'</span>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div><strong class="'+(ent?'cxEnt':'cxSai')+'">'+(ent?'+':'−')+' '+money(x.Valor)+'</strong></div>'
  +'<div class="rcPe"><span class="rcSub">📅 '+dh.d+(dh.h?' &nbsp;🕒 '+dh.h:'')+'</span>'+(cat?'<span class="pill">'+esc(cat)+'</span>':'')+'</div></div>'}
 function instalarCaixinha(){var orig=window.caixinha;if(!orig||orig.__rc)return;
