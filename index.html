@@ -32,12 +32,23 @@
   html.rolavel #whisky { display: block; position: static; width: 100%; }
 
   #whisky { border: 0; background: #070707; }
+
+  /* Enviar o extrato do fiado (a imagem vem do site) */
+  #partilha{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.88);display:none;flex-direction:column;align-items:center;justify-content:center;padding:18px;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  #partilha.on{display:flex}
+  #partilha img{max-width:100%;max-height:62vh;border-radius:12px;border:1px solid #333}
+  #partilha p{color:#bbb;font-size:13px;text-align:center;margin:10px 0 0}
+  #partilha .b{display:flex;gap:10px;width:100%;max-width:420px;margin-top:14px}
+  #partilha button{flex:1;height:50px;border-radius:14px;border:0;font-weight:800;font-size:16px}
+  #partilhaEnviar{background:linear-gradient(135deg,#f3c74f,#c9961f);color:#111}
+  #partilhaFechar{background:#1c1c1c;color:#ddd;border:1px solid #333!important}
 </style>
 </head>
 <body>
 <!-- O site fica no Apps Script (projeto WHISKY). Esta página só mostra o site em tela cheia. -->
 <!-- Toda nova versão implantada no Apps Script aparece aqui sozinha. -->
 <div id="seguro"></div>
+<div id="partilha"><img id="partilhaImg" alt="Extrato"><p>Toque em Enviar e escolha o WhatsApp. Se não abrir, segure o dedo na imagem e toque em Compartilhar.</p><div class="b"><button id="partilhaFechar" type="button">Fechar</button><button id="partilhaEnviar" type="button">📤 Enviar</button></div></div>
 <iframe id="whisky"
         src="https://script.google.com/macros/s/AKfycbw1OMr6eHPdum-jscw90WslYD2Uu7mCbE_-nERWzVDxKwr84hKRJ55NlzSrtAXweck4/exec"
         title="Saile Whisky's" allow="clipboard-write; fullscreen"></iframe>
@@ -74,6 +85,34 @@
       var y = frame.getBoundingClientRect().top + window.scrollY + (Number(d.y) || 0);
       window.scrollTo({ top: Math.max(0, y), behavior: d.suave ? 'smooth' : 'auto' });
     }
+  });
+
+
+  /* Extrato do fiado: o site manda a imagem e esta página (fora do iframe) abre o compartilhar do celular */
+  var partilha = document.getElementById('partilha'), pImg = document.getElementById('partilhaImg'), pArq = null, pNome = '';
+  function paraArquivo(url, nome) {
+    var b = atob(url.split(',')[1]), u = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    return new File([u], nome || 'Extrato.png', { type: 'image/png' });
+  }
+  document.getElementById('partilhaFechar').onclick = function () { partilha.classList.remove('on'); };
+  document.getElementById('partilhaEnviar').onclick = function () {
+    if (!pArq) return;
+    if (navigator.canShare && navigator.canShare({ files: [pArq] })) {
+      navigator.share({ files: [pArq], title: pNome }).catch(function () {});
+    } else {
+      var a = document.createElement('a'); a.href = pImg.src; a.download = pArq.name; document.body.appendChild(a); a.click(); a.remove();
+    }
+  };
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.tipo !== 'whisky-compartilhar' || !d.png) return;
+    var host = '';
+    try { host = new URL(e.origin).hostname; } catch (x) { return; }
+    if (!/(\.googleusercontent\.com|\.google\.com)$/.test(host)) return;
+    if (String(d.png).indexOf('data:image/png;base64,') !== 0) return;
+    pImg.src = d.png; pNome = 'Extrato ' + (d.cliente || ''); pArq = paraArquivo(d.png, d.nome);
+    partilha.classList.add('on');
   });
 
   window.addEventListener('scroll', enviarViewport, { passive: true });
