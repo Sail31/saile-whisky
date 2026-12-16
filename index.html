@@ -48,7 +48,7 @@
 <!-- O site fica no Apps Script (projeto WHISKY). Esta página só mostra o site em tela cheia. -->
 <!-- Toda nova versão implantada no Apps Script aparece aqui sozinha. -->
 <div id="seguro"></div>
-<div id="partilha"><img id="partilhaImg" alt="Extrato"><p>Toque em Enviar e escolha o WhatsApp. Se não abrir, segure o dedo na imagem e toque em Compartilhar.</p><div class="b"><button id="partilhaFechar" type="button">Fechar</button><button id="partilhaEnviar" type="button">📤 Enviar</button></div></div>
+<div id="partilha"><img id="partilhaImg" alt="Extrato"><p>Toque em Enviar e escolha o WhatsApp. O extrato vai em PDF, com todas as páginas juntas.</p><div class="b"><button id="partilhaFechar" type="button">Fechar</button><button id="partilhaEnviar" type="button">📤 Enviar</button></div></div>
 <iframe id="whisky"
         src="https://script.google.com/macros/s/AKfycbw1OMr6eHPdum-jscw90WslYD2Uu7mCbE_-nERWzVDxKwr84hKRJ55NlzSrtAXweck4/exec"
         title="Saile Whisky's" allow="clipboard-write; fullscreen"></iframe>
@@ -88,12 +88,12 @@
   });
 
 
-  /* Extrato do fiado: o site manda a imagem e esta página (fora do iframe) abre o compartilhar do celular */
-  var partilha = document.getElementById('partilha'), pImg = document.getElementById('partilhaImg'), pArq = null, pNome = '';
-  function paraArquivo(url, nome) {
+  /* Extrato do fiado: o site manda o PDF (e a 1a pagina como imagem) e esta pagina (fora do iframe) abre o compartilhar do celular */
+  var partilha = document.getElementById('partilha'), pImg = document.getElementById('partilhaImg'), pArq = null, pUrl = '', pNome = '';
+  function paraArquivo(url, nome, tipo) {
     var b = atob(url.split(',')[1]), u = new Uint8Array(b.length);
     for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
-    return new File([u], nome || 'Extrato.png', { type: 'image/png' });
+    return new File([u], nome || 'Extrato', { type: tipo });
   }
   document.getElementById('partilhaFechar').onclick = function () { partilha.classList.remove('on'); };
   document.getElementById('partilhaEnviar').onclick = function () {
@@ -101,7 +101,7 @@
     if (navigator.canShare && navigator.canShare({ files: [pArq] })) {
       navigator.share({ files: [pArq], title: pNome }).catch(function () {});
     } else {
-      var a = document.createElement('a'); a.href = pImg.src; a.download = pArq.name; document.body.appendChild(a); a.click(); a.remove();
+      var a = document.createElement('a'); a.href = pUrl; a.download = pArq.name; document.body.appendChild(a); a.click(); a.remove();
     }
   };
   window.addEventListener('message', function (e) {
@@ -110,8 +110,13 @@
     var host = '';
     try { host = new URL(e.origin).hostname; } catch (x) { return; }
     if (!/(\.googleusercontent\.com|\.google\.com)$/.test(host)) return;
-    if (String(d.png).indexOf('data:image/png;base64,') !== 0) return;
-    pImg.src = d.png; pNome = 'Extrato ' + (d.cliente || ''); pArq = paraArquivo(d.png, d.nome);
+    if (!/^data:image\/(png|jpeg);base64,/.test(String(d.png))) return;
+    pImg.src = d.png; pNome = 'Extrato ' + (d.cliente || '');
+    if (d.pdf && String(d.pdf).indexOf('data:application/pdf;base64,') === 0) {
+      pUrl = d.pdf; pArq = paraArquivo(d.pdf, d.nome || 'Extrato.pdf', 'application/pdf');
+    } else {
+      pUrl = d.png; pArq = paraArquivo(d.png, d.nome || 'Extrato.png', 'image/png');
+    }
     partilha.classList.add('on');
   });
 
