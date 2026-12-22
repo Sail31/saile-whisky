@@ -1,0 +1,73 @@
+
+function registrarRecebimentoFiado(d){
+  garantirEstrutura_();
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{
+    const chave=decodeURIComponent(String(d.chave||''));
+    const forma=['Pix','Dinheiro','Cartão'].includes(String(d.forma))?String(d.forma):'Pix';
+    const abatido=Math.round(n_(d.valor)*100)/100;
+    if(abatido<=0)throw new Error('Informe um valor maior que zero.');
+    let recebido=forma==='Cartão'?Math.round(n_(d.recebido)*100)/100:abatido;
+    if(recebido<=0)throw new Error('Informe quanto caiu no cartão.');
+    if(recebido>abatido+0.001)throw new Error('O valor que caiu no cartão é maior que o valor abatido.');
+    const taxa=Math.round((abatido-recebido)*100)/100;
+    const todos=ler_(ABAS.FIADOS).filter(f=>{
+      const k=String(f['Cliente ID']||'').trim()||('NOME:'+String(f.Cliente||'Cliente avulso').trim().toLowerCase());
+      return k===chave && f.Status!=='Pago';
+    }).sort((a,b)=>(parseData_(a['Data Venda'])||new Date(0))-(parseData_(b['Data Venda'])||new Date(0)));
+    if(!todos.length)throw new Error('Este cliente não possui fiado em aberto.');
+    const saldoTotal=todos.reduce((s,f)=>s+Math.max(0,n_(f['Saldo Devedor'])||n_(f['Valor Original'])-n_(f['Total Pago'])),0);
+    if(abatido>saldoTotal+0.001)throw new Error('O valor é maior que a dívida do cliente.');
+    const agora=new Date(),ss=SpreadsheetApp.getActive();
+    const shf=ss.getSheetByName(ABAS.FIADOS),shv=ss.getSheetByName(ABAS.VENDAS),shi=ss.getSheetByName(ABAS.VENDA_ITENS);
+    const hf=shf.getRange(1,1,1,shf.getLastColumn()).getDisplayValues()[0];
+    const hv=shv.getRange(1,1,1,shv.getLastColumn()).getDisplayValues()[0];
+    const hi=shi.getRange(1,1,1,shi.getLastColumn()).getDisplayValues()[0];
+    const vendas=ler_(ABAS.VENDAS),itens=taxa>0?ler_(ABAS.VENDA_ITENS):[];
+    const obsBase=String(d.observacao||'Pagamento recebido')+' • '+forma+(taxa>0?' (taxa '+taxa.toFixed(2).replace('.',',')+')':'');
+    let restante=abatido,taxaRest=taxa;
+    const usados=[];
+    todos.forEach(f=>{
+      if(restante<=0.00001)return;
+      const original=n_(f['Valor Original']||f.Valor),pagoAntes=n_(f['Total Pago']);
+      const saldo=Math.max(0,n_(f['Saldo Devedor'])||original-pagoAntes),aplicado=Math.min(restante,saldo);
+      if(aplicado>0){usados.push({f,original,pagoAntes,saldo,aplicado});restante-=aplicado;}
+    });
+    usados.forEach((u,i)=>{
+      const tx=taxa<=0?0:(i===usados.length-1?taxaRest:Math.round(taxa*u.aplicado/abatido*100)/100);
+      taxaRest=Math.round((taxaRest-tx)*100)/100;
+      const pago=Math.round((u.aplicado-tx)*100)/100;
+      const novoOriginal=u.original-tx,novoPago=u.pagoAntes+pago,novoSaldo=Math.max(0,Math.round((novoOriginal-novoPago)*100)/100),quitado=novoSaldo<=0.00001;
+      const vid=String(u.f['Venda ID']);
+      if(tx>0)shf.getRange(u.f.linha,hf.indexOf('Valor Original')+1).setValue(novoOriginal);
+      shf.getRange(u.f.linha,hf.indexOf('Total Pago')+1).setValue(novoPago);
+      shf.getRange(u.f.linha,hf.indexOf('Saldo Devedor')+1).setValue(novoSaldo);
+      shf.getRange(u.f.linha,hf.indexOf('Status')+1).setValue(quitado?'Pago':'Devendo');
+      shf.getRange(u.f.linha,hf.indexOf('Ultimo Pagamento')+1).setValue(agora);
+      ss.getSheetByName(ABAS.PAGAMENTOS_FIADO).appendRow([id_('PGF'),vid,agora,pago,obsBase]);
+      const v=vendas.find(x=>String(x.ID)===vid);
+      if(v){
+        if(tx>0){
+          const tot=n_(v['Valor Total'])-tx;
+          shv.getRange(v.linha,hv.indexOf('Valor Total')+1).setValue(tot);
+          if(String(v.Lucro)!=='')shv.getRange(v.linha,hv.indexOf('Lucro')+1).setValue(n_(v.Lucro)-tx);
+          const q=n_(v.Quantidade);if(q>0)shv.getRange(v.linha,hv.indexOf('Preco Unitario')+1).setValue(tot/q);
+          const ia=hv.indexOf('Ajuste Venda');if(ia>=0)shv.getRange(v.linha,ia+1).setValue(n_(v['Ajuste Venda'])-tx);
+          const ob=hv.indexOf('Observacao');if(ob>=0)shv.getRange(v.linha,ob+1).setValue((String(v.Observacao||'')?String(v.Observacao)+' • ':'')+'Taxa cartão '+tx.toFixed(2).replace('.',','));
+          const its=itens.filter(x=>String(x['Venda ID'])===vid);
+          if(its.length){
+            const it=its.reduce((a,b)=>n_(b['Valor Total'])>n_(a['Valor Total'])?b:a);
+            const t2=n_(it['Valor Total'])-tx,q2=n_(it.Quantidade);
+            shi.getRange(it.linha,hi.indexOf('Valor Total')+1).setValue(t2);
+            if(q2>0)shi.getRange(it.linha,hi.indexOf('Preco Unitario')+1).setValue(t2/q2);
+            if(String(it.Lucro)!=='')shi.getRange(it.linha,hi.indexOf('Lucro')+1).setValue(n_(it.Lucro)-tx);
+            const ar=hi.indexOf('Ajuste Rateado');if(ar>=0)shi.getRange(it.linha,ar+1).setValue(n_(it['Ajuste Rateado'])-tx);
+          }
+        }
+        if(quitado){shv.getRange(v.linha,hv.indexOf('Status Pagamento')+1).setValue('Pago');shv.getRange(v.linha,hv.indexOf('Data Recebimento')+1).setValue(agora);}
+      }
+    });
+    movimentarCaixinha_('Entrada','Recebimento fiado','Pagamento fiado '+(todos[0].Cliente||'')+' • '+forma,recebido,'CLIENTE:'+chave,obsBase);
+    atualizarClienteTotais_(todos[0]['Cliente ID']);SpreadsheetApp.flush();return getDadosIniciaisLeve();
+  }finally{lock.releaseLock();}
+}
